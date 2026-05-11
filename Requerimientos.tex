@@ -1,0 +1,68 @@
+% !TeX root = proyecto.tex
+
+\section{Especificación de Requerimientos}
+\label{sec:requerimientos}
+
+En esta sección se detallan los Requerimientos Funcionales (RF) y los Requerimientos No Funcionales (RNF) que rigen el comportamiento, las capacidades operativas y las restricciones de calidad del sistema neuro-simbólico. Esta especificación formaliza las necesidades técnicas derivadas de la problemática de la invisibilidad estadística de los NNA en situación de orfandad por feminicidio.
+
+\subsection{Requerimientos Funcionales}
+\label{subsec:rf}
+
+Los Requerimientos Funcionales definen las interacciones, transformaciones de datos y comportamientos algorítmicos específicos que el sistema debe ejecutar de manera obligatoria.
+
+\begin{table}[htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.5}
+    \begin{tabular}{|p{0.1\textwidth}|p{0.3\textwidth}|p{0.5\textwidth}|}
+        \hline
+        \rowcolor{black}
+        \textcolor{white}{\textbf{ID}} & \textcolor{white}{\textbf{Nombre}} & \textcolor{white}{\textbf{Descripción}} \\
+        \hline
+        \textbf{RF-01} & Extracción Multi-fuente & El sistema debe extraer dinámicamente noticias desde canales RSS y APIs de búsqueda, utilizando técnicas de evasión (StealthSessions) para mitigar bloqueos por Firewalls de Aplicaciones Web (WAF). \\
+        \hline
+        \textbf{RF-02} & Deduplicación en Cascada & El sistema debe identificar y descartar registros periodísticos redundantes o clonados cruzando métricas de similitud (MD5, SimHash, Coeficiente de Jaccard y Similitud del Coseno). \\
+        \hline
+        \textbf{RF-03} & Filtrado Heurístico (Simbólico) & El sistema debe aplicar reglas de lógica dura (Bypass y Bozal de penalización) basadas en expresiones regulares para descartar ruido periodístico y casos netamente estadísticos antes de la inferencia neuronal. \\
+        \hline
+        \textbf{RF-04} & Clasificación Semántica & El sistema debe utilizar el modelo fundacional Transformer (BETO) mediante inferencia \textit{Zero-Shot} para analizar el contexto semántico de la noticia y clasificarla por su nivel de relevancia en relación a NNA afectados. \\
+        \hline
+        \textbf{RF-05} & Agrupamiento Temático (Clustering) & El sistema debe consolidar eventos fácticos dispersos agrupando noticias redundantes mediante la ejecución del pipeline BERTopic (reducción UMAP y densidad HDBSCAN). \\
+        \hline
+        \textbf{RF-06} & Persistencia Relacional & El sistema debe almacenar el historial de fuentes, noticias, clasificaciones y clústeres en una base de datos PostgreSQL, garantizando integridad referencial. \\
+        \hline
+        \textbf{RF-07} & Gestión de Orígenes de Datos & El sistema debe proveer un módulo administrativo que permita registrar, validar dinámicamente (vía HTTP ping) y habilitar nuevas URLs de extracción periodística. \\
+        \hline
+        \textbf{RF-08} & Visualización de Clústeres (Dashboard) & El sistema debe exponer una interfaz web interactiva que permita a los analistas de datos consultar los grupos temáticos renderizados y visualizar las fichas consolidadas de eventos de feminicidio. \\
+        \hline
+    \end{tabular}
+    \caption{Matriz de Requerimientos Funcionales.}
+    \label{tab:rf}
+\end{table}
+
+\subsection{Requerimientos No Funcionales}
+\label{subsec:rnf}
+
+Los Requerimientos No Funcionales establecen las restricciones tecnológicas, de rendimiento, seguridad y ética bajo las cuales debe operar la arquitectura del sistema.
+
+\begin{table}[htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.5}
+    \begin{tabular}{|p{0.1\textwidth}|p{0.25\textwidth}|p{0.55\textwidth}|}
+        \hline
+        \rowcolor{black}
+        \textcolor{white}{\textbf{ID}} & \textcolor{white}{\textbf{Atributo de Calidad}} & \textcolor{white}{\textbf{Descripción}} \\
+        \hline
+        \textbf{RNF-01} & Rendimiento de Inferencia & El motor de Procesamiento de Lenguaje Natural (\texttt{SemanticDetector}) debe procesar, vectorizar y clasificar lotes de 100 noticias purificadas en un tiempo máximo de 3 minutos utilizando recursos de hardware de propósito general. \\
+        \hline
+        \textbf{RNF-02} & Concurrencia y Resiliencia & El colector (\texttt{Collector}) debe implementar estrategias de retroceso logarítmico (\textit{Exponential Backoff}) para recuperarse de denegaciones de servicio y evitar sobrecargar los servidores de los medios locales. \\
+        \hline
+        \textbf{RNF-03} & Seguridad y Autenticación & El acceso al Dashboard de análisis y al módulo de gestión de orígenes debe estar protegido mediante autenticación de sesiones, almacenando de forma segura los \textit{hashes} criptográficos de las contraseñas. \\
+        \hline
+        \textbf{RNF-04} & Privacidad y Restricción Ética & El sistema debe garantizar que el pipeline algorítmico opere sobre el principio de anonimización; no se deben exponer diccionarios ni reportes públicos que comprometan la identidad de los menores de edad. \\
+        \hline
+        \textbf{RNF-05} & Integridad Transaccional & El gestor de base de datos PostgreSQL debe operar bajo el modelo ACID para asegurar que fallas abruptas durante el procesamiento en lote o desconexiones de red no generen un estado de corrupción en las tablas del dominio. \\
+        \hline
+    \end{tabular}
+    \caption{Matriz de Requerimientos No Funcionales y Atributos de Calidad.}
+    \label{tab:rnf}
+\end{table}

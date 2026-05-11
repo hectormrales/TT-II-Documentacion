@@ -1,0 +1,198 @@
+% !TeX root = proyecto.tex
+
+\section{Diseño de Datos}
+\label{sec:diseno_datos}
+
+La arquitectura del sistema requiere un mecanismo de persistencia capaz de manejar inserciones masivas concurrentes y resolver búsquedas complejas sobre grandes volúmenes de texto no estructurado. Por este motivo, se seleccionó \textbf{PostgreSQL} como el Sistema Gestor de Bases de Datos Relacional-Objeto (ORDBMS) principal. La estructura relacional garantiza la integridad referencial de la información recolectada cumpliendo estrictamente con el modelo ACID (Atomicidad, Consistencia, Aislamiento y Durabilidad). Adicionalmente, el ecosistema PostgreSQL fue elegido de forma estratégica por su soporte nativo para \textit{Full-Text Search} (FTS); el cual permite transformar el corpus periodístico en vectores de búsqueda (\texttt{tsvector}) indexados mediante árboles invertidos generalizados (GIN Indexes), reduciendo el tiempo de latencia en consultas a un rango sub-milisegundo.
+
+\subsection{Modelo Entidad-Relación}
+
+A continuación, se presenta el modelo conceptual Entidad-Relación (ERD) que ilustra la topología relacional entre los módulos de extracción, almacenamiento de noticias y los metadatos generados por el motor de inferencia semántica.
+
+\begin{figure}[htbp]
+    \centering
+    % Aquí va el código Mermaid renderizado o la imagen exportada
+    % Se incluye el código original Mermaid para su posterior renderizado
+\begin{verbatim}
+erDiagram
+    USUARIOS {
+        int id PK
+        string username
+        string password_hash
+        string rol
+        datetime created_at
+    }
+
+    FUENTES ||--o{ NOTICIAS : "alimenta"
+    FUENTES {
+        int id PK
+        string nombre
+        string url
+        string tipo "RSS o SEARCH"
+        boolean activo
+    }
+
+    CLUSTERS_SEMANTICOS ||--o{ NOTICIAS : "agrupa"
+    CLUSTERS_SEMANTICOS {
+        int id PK
+        string etiqueta
+        text descripcion
+        json terminos_principales
+        int num_documentos
+        float cohesion
+    }
+
+    NOTICIAS ||--|| DETECCIONES : "posee"
+    NOTICIAS {
+        int id PK
+        int cluster_id FK
+        string titulo
+        text contenido
+        string enlace
+        string content_hash "MD5"
+        datetime fecha_publicacion
+        tsvector busqueda_fts "GIN Index"
+    }
+
+    DETECCIONES {
+        int id PK
+        int noticia_id FK
+        float score_heuristico
+        float score_semantico
+        float score_hibrido
+        string clasificacion_hibrida
+        boolean menores_identificados
+    }
+\end{verbatim}
+    \caption{Modelo Entidad-Relación (ERD) en notación \textit{Crow's Foot}.}
+    \label{fig:erd_diagram}
+\end{figure}
+
+\subsection{Diccionario de Datos}
+
+Las siguientes tablas formalizan la especificación de los modelos mapeados a través del \textit{Object-Relational Mapping} (ORM) de SQLAlchemy.
+
+\begin{table}[htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.5}
+    \begin{tabular}{|p{0.25\textwidth}|p{0.15\textwidth}|p{0.1\textwidth}|p{0.4\textwidth}|}
+        \hline
+        \rowcolor{black}
+        \textcolor{white}{\textbf{Campo}} & \textcolor{white}{\textbf{Tipo}} & \textcolor{white}{\textbf{Llave}} & \textcolor{white}{\textbf{Descripción}} \\
+        \hline
+        id & Integer & PK & Identificador único auto-incremental de la noticia. \\
+        \hline
+        cluster\_id & Integer & FK & Referencia al clúster temático (\texttt{clusters\_semanticos.id}). \\
+        \hline
+        titulo & Varchar(500) & - & Titular principal extraído de la nota periodística. \\
+        \hline
+        contenido & Text & - & Cuerpo completo de la noticia recolectada por el Web Scraper. \\
+        \hline
+        enlace & Varchar(2000) & - & URL original (marcada como UNIQUE) de la noticia. \\
+        \hline
+        score\_compuesto & Float & - & Puntuación ponderada final calculada por el motor analítico. \\
+        \hline
+        content\_hash & Varchar(64) & - & Firma MD5 empleada en la primera fase de deduplicación cruzada. \\
+        \hline
+        busqueda\_fts & tsvector & - & Vector semántico actualizado vía \textit{Trigger} SQL para optimizar las consultas léxicas. \\
+        \hline
+    \end{tabular}
+    \caption{Diccionario de Datos: Entidad \texttt{noticias}.}
+    \label{tab:dict_noticias}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.5}
+    \begin{tabular}{|p{0.25\textwidth}|p{0.15\textwidth}|p{0.1\textwidth}|p{0.4\textwidth}|}
+        \hline
+        \rowcolor{black}
+        \textcolor{white}{\textbf{Campo}} & \textcolor{white}{\textbf{Tipo}} & \textcolor{white}{\textbf{Llave}} & \textcolor{white}{\textbf{Descripción}} \\
+        \hline
+        id & Integer & PK & Identificador único de la detección (1 a 1 con Noticia). \\
+        \hline
+        noticia\_id & Integer & FK & Enlace hacia el artículo procesado (\texttt{noticias.id}). \\
+        \hline
+        score\_heuristico & Float & - & Puntuación asignada por la lógica basada en RegEx (Bypass). \\
+        \hline
+        score\_semantico & Float & - & Certeza matemática inferida por la red neuronal BETO. \\
+        \hline
+        score\_hibrido & Float & - & Valor resultante tras la aplicación del \textit{Bozal de Penalización}. \\
+        \hline
+        clasificacion\_hibrida & Varchar(20) & - & Etiqueta de severidad final (ej. "Alta", "Media", "Baja"). \\
+        \hline
+        menores\_identificados & Boolean & - & \textit{Flag} que determina la existencia de un NNA en orfandad. \\
+        \hline
+    \end{tabular}
+    \caption{Diccionario de Datos: Entidad \texttt{detecciones}.}
+    \label{tab:dict_detecciones}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.5}
+    \begin{tabular}{|p{0.25\textwidth}|p{0.15\textwidth}|p{0.1\textwidth}|p{0.4\textwidth}|}
+        \hline
+        \rowcolor{black}
+        \textcolor{white}{\textbf{Campo}} & \textcolor{white}{\textbf{Tipo}} & \textcolor{white}{\textbf{Llave}} & \textcolor{white}{\textbf{Descripción}} \\
+        \hline
+        id & Integer & PK & Identificador único del evento fáctico consolidado. \\
+        \hline
+        etiqueta & Varchar(200) & - & Etiqueta semántica sugerida generada por BERTopic. \\
+        \hline
+        terminos\_principales & JSON & - & Vector de palabras clave calculado bajo la métrica c-TF-IDF. \\
+        \hline
+        num\_documentos & Integer & - & Cantidad total de noticias redundantes condensadas en este clúster. \\
+        \hline
+        cohesion & Float & - & Nivel de densidad topológica del clúster (calculado por HDBSCAN). \\
+        \hline
+    \end{tabular}
+    \caption{Diccionario de Datos: Entidad \texttt{clusters\_semanticos}.}
+    \label{tab:dict_clusters}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.5}
+    \begin{tabular}{|p{0.25\textwidth}|p{0.15\textwidth}|p{0.1\textwidth}|p{0.4\textwidth}|}
+        \hline
+        \rowcolor{black}
+        \textcolor{white}{\textbf{Campo}} & \textcolor{white}{\textbf{Tipo}} & \textcolor{white}{\textbf{Llave}} & \textcolor{white}{\textbf{Descripción}} \\
+        \hline
+        id & Integer & PK & Identificador único auto-incremental. \\
+        \hline
+        nombre & Varchar(200) & - & Nombre público del medio de comunicación o portal informativo. \\
+        \hline
+        url & Varchar(1000) & - & Dirección web raíz del Feed RSS o Endpoint de búsqueda. \\
+        \hline
+        tipo & Varchar(20) & - & Clasificador estratégico (ej. "RSS", "HTML Search"). \\
+        \hline
+        activo & Boolean & - & Estado lógico (bandera para el encendido o apagado por el Cronjob). \\
+        \hline
+    \end{tabular}
+    \caption{Diccionario de Datos: Entidad \texttt{fuentes}.}
+    \label{tab:dict_fuentes}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.5}
+    \begin{tabular}{|p{0.25\textwidth}|p{0.15\textwidth}|p{0.1\textwidth}|p{0.4\textwidth}|}
+        \hline
+        \rowcolor{black}
+        \textcolor{white}{\textbf{Campo}} & \textcolor{white}{\textbf{Tipo}} & \textcolor{white}{\textbf{Llave}} & \textcolor{white}{\textbf{Descripción}} \\
+        \hline
+        id & Integer & PK & Identificador único auto-incremental del usuario. \\
+        \hline
+        username & Varchar(100) & - & Nombre de inicio de sesión (único) asignado al analista. \\
+        \hline
+        password\_hash & Varchar(256) & - & Cadena criptográfica generada mediante funciones de hash (Bcrypt). \\
+        \hline
+        rol & Varchar(50) & - & Nivel de privilegios dentro del Dashboard (ej. "Admin", "Lector"). \\
+        \hline
+        created\_at & Timestamp & - & Marca de tiempo inmutable que denota la creación del usuario. \\
+        \hline
+    \end{tabular}
+    \caption{Diccionario de Datos: Entidad \texttt{usuarios}.}
+    \label{tab:dict_usuarios}
+\end{table}
